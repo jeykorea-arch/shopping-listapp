@@ -167,9 +167,13 @@
   <div id="empty-msg" class="empty" style="display:none;">아직 담긴 아이템이 없어요.</div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script>
 (function () {
-  const STORAGE_KEY = "shopping-list-items";
+  const SUPABASE_URL = "https://vyjawrrsbkqbocdceuka.supabase.co";
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ5amF3cnJzYmtxYm9jZGNldWthIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYyNzE2OTYsImV4cCI6MjEwMTg0NzY5Nn0.XN3Tfg56zpn_s94cApLcahFfpDDgrCKAWiSWlAOymrc";
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const TABLE = "shopping_items";
 
   const listEl = document.getElementById("list");
   const inputEl = document.getElementById("item-input");
@@ -178,53 +182,64 @@
   const emptyMsg = document.getElementById("empty-msg");
   const clearCheckedBtn = document.getElementById("clear-checked");
 
-  let items = loadItems();
+  let items = [];
 
-  function loadItems() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch (e) {
-      return [];
+  async function loadItems() {
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select("id, text, checked")
+      .order("created_at", { ascending: true });
+    if (error) {
+      console.error("Failed to load items:", error);
+      return;
     }
+    items = data;
+    render();
   }
 
-  function saveItems() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  }
-
-  function uid() {
-    if (window.crypto && typeof window.crypto.randomUUID === "function") {
-      return window.crypto.randomUUID();
-    }
-    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  }
-
-  function addItem(text) {
+  async function addItem(text) {
     const trimmed = text.trim();
     if (!trimmed) return;
-    items.push({ id: uid(), text: trimmed, checked: false });
-    saveItems();
-    render();
+    const { error } = await supabase
+      .from(TABLE)
+      .insert({ text: trimmed, checked: false });
+    if (error) {
+      console.error("Failed to add item:", error);
+      return;
+    }
+    await loadItems();
   }
 
-  function toggleItem(id) {
+  async function toggleItem(id) {
     const item = items.find((i) => i.id === id);
-    if (item) item.checked = !item.checked;
-    saveItems();
-    render();
+    if (!item) return;
+    const { error } = await supabase
+      .from(TABLE)
+      .update({ checked: !item.checked })
+      .eq("id", id);
+    if (error) {
+      console.error("Failed to update item:", error);
+      return;
+    }
+    await loadItems();
   }
 
-  function deleteItem(id) {
-    items = items.filter((i) => i.id !== id);
-    saveItems();
-    render();
+  async function deleteItem(id) {
+    const { error } = await supabase.from(TABLE).delete().eq("id", id);
+    if (error) {
+      console.error("Failed to delete item:", error);
+      return;
+    }
+    await loadItems();
   }
 
-  function clearChecked() {
-    items = items.filter((i) => !i.checked);
-    saveItems();
-    render();
+  async function clearChecked() {
+    const { error } = await supabase.from(TABLE).delete().eq("checked", true);
+    if (error) {
+      console.error("Failed to clear checked items:", error);
+      return;
+    }
+    await loadItems();
   }
 
   function render() {
@@ -282,7 +297,7 @@
 
   clearCheckedBtn.addEventListener("click", clearChecked);
 
-  render();
+  loadItems();
 })();
 </script>
 </body>
